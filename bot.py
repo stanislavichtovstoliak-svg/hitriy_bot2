@@ -123,6 +123,7 @@ def duel_action(c):
     
     if action == 'attack':
         player_damage = random.randint(15, 35)
+        game['bot_hp'] -= player_damage  # 🔧 ИСПРАВЛЕНО
         game['player_defense'] = False
         action_text = f"⚔️ Ты атаковал и нанёс {player_damage} урона!"
     elif action == 'defense':
@@ -137,13 +138,18 @@ def duel_action(c):
         bot.answer_callback_query(c.id, "❌ Ошибка!", show_alert=True)
         return
     
-    # Проверка смерти игрока
-    if game['player_hp'] <= 0:
+    # Проверка смерти бота ПОСЛЕ атаки
+    if game['bot_hp'] <= 0:
         game['in_progress'] = False
+        win_amount = random.randint(100, 500)
         u = get_user(uid)
-        u['losses'] += 1
+        u['money'] += win_amount
+        u['total_earned'] += win_amount
+        u['wins'] += 1
         save_data(data)
-        bot.edit_message_text(f"💀 ТЫ ПРОИГРАЛ! 💀\n\nБот победил!\n💰 Выигрыш: 0 шекелей", c.message.chat.id, c.message.message_id)
+        
+        msg = f"🏆 ТЫ ПОБЕДИЛ! 🏆\n\n{action_text}\n\n💚 Твоё HP: {game['player_hp']}\n❤️ HP Бота: 0\n💰 ВЫИГРЫШ: +{win_amount} шекелей!\n💵 Баланс: {u['money']}"
+        bot.edit_message_text(msg, c.message.chat.id, c.message.message_id)
         bot.answer_callback_query(c.id)
         del duels[uid]
         set_duel_cooldown(uid)
@@ -168,7 +174,7 @@ def duel_action(c):
         game['bot_hp'] = min(100, game['bot_hp'] + bot_heal)
         action_text += f"\n\n💊 Бот полечился и восстановил {bot_heal} HP!"
     
-    # Проверка смерти
+    # Проверка смерти игрока
     if game['player_hp'] <= 0:
         game['in_progress'] = False
         u = get_user(uid)
@@ -180,58 +186,8 @@ def duel_action(c):
         set_duel_cooldown(uid)
         return
     
-    if game['bot_hp'] <= 0:
-        game['in_progress'] = False
-        win_amount = random.randint(100, 500)
-        u = get_user(uid)
-        u['money'] += win_amount
-        u['total_earned'] += win_amount
-        u['wins'] += 1
-        save_data(data)
-        
-        msg = f"🏆 ТЫ ПОБЕДИЛ! 🏆\n\n{action_text}\n\n💚 Твоё HP: {game['player_hp']}\n❤️ HP Бота: 0\n💰 ВЫИГРЫШ: +{win_amount} шекелей!\n💵 Баланс: {u['money']}"
-        bot.edit_message_text(msg, c.message.chat.id, c.message.message_id)
-        bot.answer_callback_query(c.id)
-        del duels[uid]
-        set_duel_cooldown(uid)
-        return
-    
     # Продолжаем дуэль
     msg = f"🏆 ДУЭЛЬ ПРОДОЛЖАЕТСЯ 🏆\n\n{action_text}\n\n💚 Твоё HP: {game['player_hp']}\n❤️ HP Бота: {game['bot_hp']}\n\n🔽 Твой ход!"
     
     bot.edit_message_text(msg, c.message.chat.id, c.message.message_id, reply_markup=duel_keyboard())
     bot.answer_callback_query(c.id)
-
-@bot.message_handler(func=lambda m: m.text and m.text.lower() in ['баланс', 'деньги'])
-def balance_cmd(m):
-    u = get_user(m.from_user.id, m.from_user.username)
-    bot.send_message(m.chat.id, f"💰 БАЛАНС 💰\n\n💵 {u['money']} шекелей\n🏆 Побед: {u['wins']}\n💀 Поражений: {u['losses']}\n💎 Всего заработано: {u['total_earned']}")
-
-@bot.message_handler(func=lambda m: m.text and m.text.lower() in ['профиль', 'стата'])
-def profile_cmd(m):
-    u = get_user(m.from_user.id, m.from_user.username)
-    msg = f"📊 ПРОФИЛЬ 📊\n\n"
-    msg += f"👤 @{u.get('username') or 'Игрок'}\n"
-    msg += f"💰 Денег: {u['money']}\n"
-    msg += f"📈 Всего заработал: {u['total_earned']}\n"
-    msg += f"🏆 Побед в дуэлях: {u['wins']}\n"
-    msg += f"💀 Поражений: {u['losses']}"
-    bot.send_message(m.chat.id, msg)
-
-@bot.message_handler(func=lambda m: m.text and m.text.lower() == 'команды')
-def commands_cmd(m):
-    msg = f"📋 КОМАНДЫ 📋\n\n"
-    msg += f"🏆 дуэль / игра - сразиться с ботом\n"
-    msg += f"💰 баланс / деньги - проверить баланс\n"
-    msg += f"📊 профиль / стата - твоя статистика\n"
-    msg += f"📋 команды - этот список"
-    bot.send_message(m.chat.id, msg)
-
-# ========== ЗАПУСК ==========
-print("=" * 40)
-print("🎮 ХИТРЫЙ ЕВРЕЙ — ДУЭЛЬ С БОТОМ")
-print("🏆 КД: 10 минут")
-print("💰 Выигрыш: 100-500 шекелей")
-print("=" * 40)
-
-bot.infinity_polling()
